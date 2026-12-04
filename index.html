@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rashi Kala Barcode Scanner</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root{font-family:Arial,sans-serif;color:#222;background:#f6f5f2}*{box-sizing:border-box}body{margin:0;padding:18px}.wrap{max-width:520px;margin:0 auto;background:#fff;border-radius:16px;padding:20px;box-shadow:0 4px 20px #0001}h1{font-size:22px;margin:0 0 8px}.muted{color:#666;font-size:14px;line-height:1.5}.status{padding:12px;border-radius:9px;background:#f2f2f2;margin:14px 0;min-height:44px}.actions{display:flex;gap:10px;flex-wrap:wrap}button{border:0;border-radius:9px;padding:13px 16px;font-weight:700;font-size:15px;background:#7b4b22;color:white}button.secondary{background:#555}button:disabled{opacity:.45}#reader{width:100%;margin:16px auto;overflow:hidden}input{width:100%;padding:12px;font-size:18px;margin:8px 0;border:1px solid #ccc;border-radius:8px}.result{font-size:18px;font-weight:700;overflow-wrap:anywhere}.foot{font-size:12px;color:#777;margin-top:18px}
+</style>
+</head>
+<body><main class="wrap">
+<h1>Rashi Kala – Barcode Scanner</h1>
+<p class="muted">Allow camera access, point the rear camera at a product barcode, then return the scanned code to your POS billing screen.</p>
+<div id="status" class="status">Checking camera support…</div>
+<div id="reader"></div>
+<div class="actions"><button id="start">Start camera</button><button id="stop" class="secondary" disabled>Stop camera</button></div>
+<label for="manual" class="muted">Manual barcode entry</label><input id="manual" autocomplete="off" placeholder="Enter barcode / SKU">
+<div class="actions"><button id="send">Send to POS</button><button id="again" class="secondary">Scan again</button></div>
+<p id="result" class="result"></p>
+<p class="foot">Camera access requires HTTPS and browser permission. Keep the POS billing tab open while scanning.</p>
+</main>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id);let scanner=null,started=false,lastCode='';
+ const say=t=>$('status').textContent=t;
+ function send(code){code=String(code||'').trim();if(!code){say('No barcode captured.');return;}lastCode=code;$('manual').value=code;$('result').textContent='Scanned: '+code;
+   if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'RASHIKALA_BARCODE_SCANNED',barcode:code},'*');say('Barcode sent to the POS. You can scan another item.');}
+   else {say('POS tab not detected. Copy this barcode into the POS: '+code);}
+ }
+ async function start(){
+   if(!window.isSecureContext){say('This page is not in a secure HTTPS context. Open its HTTPS deployment URL.');return;}
+   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('Camera API is unavailable in this browser. Open this page directly in Chrome.');return;}
+   try{
+     // Explicitly request permission first; camera labels may be hidden before this succeeds.
+     const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+     stream.getTracks().forEach(t=>t.stop());
+     scanner=new Html5Qrcode('reader');
+     await scanner.start({facingMode:'environment'},{fps:12,qrbox:{width:280,height:150},formatsToSupport:[Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.UPC_A,Html5QrcodeSupportedFormats.UPC_E,Html5QrcodeSupportedFormats.CODE_39,Html5QrcodeSupportedFormats.ITF]},(decoded)=>{send(decoded);stop();},()=>{});
+     started=true;$('start').disabled=true;$('stop').disabled=false;say('Camera active. Align a barcode inside the scanning area.');
+   }catch(e){say('Unable to start camera: '+(e&&e.message?e.message:String(e))+' Check Chrome site camera permission and close other apps using the camera.');}
+ }
+ async function stop(){if(scanner&&started){try{await scanner.stop();}catch(e){}try{await scanner.clear();}catch(e){}}started=false;$('start').disabled=false;$('stop').disabled=true;}
+ $('start').addEventListener('click',start);$('stop').addEventListener('click',stop);$('send').addEventListener('click',()=>send($('manual').value));$('again').addEventListener('click',()=>{lastCode='';$('result').textContent='';$('manual').value='';start();});
+ window.addEventListener('beforeunload',stop);
+ if(!window.isSecureContext)say('Open this page using its HTTPS URL.');else say('Ready. Tap Start camera and allow permission.');
+})();
+</script></body></html>
